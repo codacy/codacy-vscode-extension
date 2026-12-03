@@ -613,6 +613,7 @@
     "uuid": "^11.1.0"
   },
   "overrides": {
+    "cross-spawn": "^7.1.0",
     "qs": "^6.16.1",
     "jws": "3.2.3",
     "brace-expansion@1": "^1.1.21",
