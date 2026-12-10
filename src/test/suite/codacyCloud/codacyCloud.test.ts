@@ -1,3 +1,5 @@
+import * as assert from 'assert'
+import { Uri } from 'vscode'
 import { SinonSandbox, createSandbox } from 'sinon'
 import { MockExtensionContext } from '../../mocks/MockExtensionContext'
 import { CodacyCloud } from '../../../git/CodacyCloud'
@@ -27,5 +29,26 @@ suite('Codacy Cloud Test Suite', () => {
     await rm.open(repo)
 
     // TODO: write some tests
+  })
+
+  test('Close Repository received as a different object', () => {
+    Object.assign(rm, { _current: repo })
+    const clear = sinon.stub(rm, 'clear').resolves()
+
+    // The Git API returns a new object for the same repository on every access
+    rm.close(new MockRepository())
+
+    assert.strictEqual(clear.callCount, 1)
+  })
+
+  test('Close another Repository', () => {
+    Object.assign(rm, { _current: repo })
+    const clear = sinon.stub(rm, 'clear').resolves()
+    const other = new MockRepository()
+    other.rootUri = Uri.file('/other')
+
+    rm.close(other)
+
+    assert.strictEqual(clear.callCount, 0)
   })
 })

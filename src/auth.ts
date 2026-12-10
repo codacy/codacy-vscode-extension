@@ -3,6 +3,7 @@ import { Config } from './common/config'
 import { parseGitRemote } from './common/parseGitRemote'
 import Logger from './common/logger'
 import { Api } from './api'
+import { getRootRepository } from './git/getRootRepository'
 
 export class AuthUriHandler extends vscode.EventEmitter<vscode.Uri> implements vscode.UriHandler {
   public async handleUri(uri: vscode.Uri): Promise<void> {
@@ -82,19 +83,14 @@ export const detectEditor = (): IDE => {
 
 export const getRepositoryUrl = async (): Promise<string | undefined> => {
   const gitProvider = vscode.extensions.getExtension('vscode.git')?.exports.getAPI(1)
-  if (gitProvider && gitProvider.repositories.length > 0) {
-    return (
-      gitProvider.repositories[0].state.remotes[0]?.pushUrl || gitProvider.repositories[0].state.remotes[0]?.fetchUrl
-    )
-  }
-  return undefined
+  const remote = getRootRepository(gitProvider?.repositories ?? [])?.state.remotes[0]
+  return remote?.pushUrl || remote?.fetchUrl
 }
 
 export const codacyAuth = async () => {
   const remoteUrl = await getRepositoryUrl()
   const scheme = vscode.env.uriScheme
 
-  // Get the first open repository
   const params = new URLSearchParams({ scheme })
 
   if (remoteUrl) {

@@ -4,6 +4,7 @@ import Logger from './common/logger'
 import { initializeApi } from './api'
 import { configureAxiosProxy } from './common/proxy'
 import { GitProvider } from './git/GitProvider'
+import { getRootRepository } from './git/getRootRepository'
 import { CodacyCloud } from './git/CodacyCloud'
 import { PullRequestSummaryTree } from './views/PullRequestSummaryTree'
 import { StatusBar } from './views/StatusBar'
@@ -156,6 +157,13 @@ const registerGitProvider = async (context: vscode.ExtensionContext, codacyCloud
   if (git) {
     // register events
     git.onDidOpenRepository(async (repo: GitRepository) => {
+      // Submodules and other nested repositories must not replace the root project.
+      // Compare paths: the Git API returns a new object on every access.
+      if (getRootRepository(git.repositories)?.rootUri.fsPath !== repo.rootUri.fsPath) {
+        Logger.debug(`Ignoring repository: ${repo.rootUri.fsPath}`)
+        return
+      }
+
       try {
         await codacyCloud.open(repo)
         // update MCP after repository is opened and params are available
@@ -178,9 +186,10 @@ const registerGitProvider = async (context: vscode.ExtensionContext, codacyCloud
     git.onDidChangeState(async (state: APIState) => {
       Logger.debug(`Git API state changed to: ${state}`)
       if (state === 'initialized') {
-        if (git.repositories.length > 0) {
+        const rootRepository = getRootRepository(git.repositories)
+        if (rootRepository) {
           Logger.debug(`Git API initialized with ${git.repositories.length} repositories`)
-          await codacyCloud.open(git.repositories[0])
+          await codacyCloud.open(rootRepository)
           // Update MCP config after repository is opened and params are available
           await updateMCPConfig(codacyCloud.params)
         } else {
@@ -348,8 +357,9 @@ export async function activate(context: vscode.ExtensionContext) {
         })
 
         // Skip opening the repository (which triggers a CLI update/config reset) when we only have a temporary token
-        if (!Config.isTemporaryToken && gitProvider?.repositories.length) {
-          codacyCloud.open(gitProvider.repositories[0])
+        const rootRepository = getRootRepository(gitProvider.repositories)
+        if (!Config.isTemporaryToken && rootRepository) {
+          codacyCloud.open(rootRepository)
         }
 
         Logger.appendLine('Updating MCP config')
@@ -372,9 +382,10 @@ export async function activate(context: vscode.ExtensionContext) {
     )
 
     // check for open repository
-    if (gitProvider.state === 'initialized' && gitProvider.repositories.length > 0) {
-      Logger.debug(`Found ${gitProvider.repositories.length} repositories, opening first one`)
-      await codacyCloud.open(gitProvider.repositories[0])
+    const rootRepository = getRootRepository(gitProvider.repositories)
+    if (gitProvider.state === 'initialized' && rootRepository) {
+      Logger.debug(`Found ${gitProvider.repositories.length} repositories, opening the root one`)
+      await codacyCloud.open(rootRepository)
     } else if (gitProvider.state === 'uninitialized') {
       Logger.debug('Git API is still initializing, will wait for state change event')
     } else {

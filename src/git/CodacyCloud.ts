@@ -9,6 +9,7 @@ import { PullRequest, PullRequestInfo } from './PullRequest'
 import { IssuesManager } from './IssuesManager'
 import { checkFirstAnalysisStatus, getRepositoryCodacyCloudStatus } from '../onboarding'
 import { GitProvider } from './GitProvider'
+import { getRootRepository } from './getRootRepository'
 import { isMCPConfigured } from '../commands/configureMCP'
 import { checkRulesFile, createOrUpdateRules } from '../commands/createRules'
 import { Cli } from '../cli'
@@ -570,7 +571,8 @@ export class CodacyCloud implements vscode.Disposable {
   }
 
   public close(repository: GitRepository) {
-    if (this._current === repository) {
+    // Compare paths: the Git API returns a new object on every access
+    if (this._current?.rootUri.fsPath === repository.rootUri.fsPath) {
       Logger.appendLine(`CodacyCloud close: ${repository.rootUri.fsPath}`)
 
       // Clean up state change listener when repository is closed
@@ -618,11 +620,13 @@ export class CodacyCloud implements vscode.Disposable {
       case CodacyCloudState.NeedsToAddRepository:
         this.open(this._current)
         break
-      case CodacyCloudState.NoGitRepository:
-        if (GitProvider.instance?.repositories.length) {
-          this.open(GitProvider.instance?.repositories[0])
+      case CodacyCloudState.NoGitRepository: {
+        const rootRepository = getRootRepository(GitProvider.instance?.repositories ?? [])
+        if (rootRepository) {
+          this.open(rootRepository)
         }
         break
+      }
     }
   }
 
